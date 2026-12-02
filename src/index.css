@@ -1,0 +1,53 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --color-bg: #fffefa;
+    --color-surface: #ffffff;
+    --color-ink: #1f1f1f;
+    --color-accent: #da4933;
+    --color-border: #e4e0d8;
+    --scrollbar-track: #f5f2eb;
+    --scrollbar-thumb: #d4cfc5;
+    --scrollbar-thumb-hover: #a8a298;
+  }
+
+  html.dark {
+    --color-bg: #141312;
+    --color-surface: #1c1b19;
+    --color-ink: #f4f1ea;
+    --color-accent: #e45b46;
+    --color-border: #2e2c28;
+    --scrollbar-track: #141312;
+    --scrollbar-thumb: #3a3732;
+    --scrollbar-thumb-hover: #524d46;
+  }
+
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-ink);
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover);
+  }
+
+  *:focus-visible {
+    outline: 2px solid #da4933;
+    outline-offset: 2px;
+  }
+}
