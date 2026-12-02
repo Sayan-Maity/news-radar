@@ -13,7 +13,7 @@ if (dsn && !Sentry.isInitialized()) {
       Sentry.replayIntegration(),
     ],
     tracesSampleRate: 1.0,
-    tracePropagationTargets: ['localhost', /^https:\/\/api\.spaceflightnewsapi\.net/],
+    tracePropagationTargets: ['localhost'],
     replaysSessionSampleRate: 0.1,
     replaysOnErrorSampleRate: 1.0,
   });
