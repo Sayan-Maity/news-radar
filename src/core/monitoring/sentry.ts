@@ -2,25 +2,8 @@ import * as Sentry from '@sentry/react';
 import { ENV } from '@/core/config/env';
 import type { User } from '@/shared/types';
 
-let sentryInitialized = false;
-
-export const isSentryConfigured = (): boolean => Boolean(ENV.SENTRY_DSN.trim());
-
-export const initSentry = (): void => {
-  if (sentryInitialized || !isSentryConfigured()) {
-    return;
-  }
-
-  Sentry.init({
-    dsn: ENV.SENTRY_DSN.trim(),
-    environment: ENV.SENTRY_ENVIRONMENT,
-    release: ENV.SENTRY_RELEASE,
-    integrations: [Sentry.browserTracingIntegration()],
-    tracesSampleRate: 1.0,
-  });
-
-  sentryInitialized = true;
-};
+export const isSentryConfigured = (): boolean =>
+  Sentry.isInitialized() || Boolean(ENV.SENTRY_DSN.trim());
 
 export const syncSentryUser = (user: User | null): void => {
   if (!isSentryConfigured()) return;

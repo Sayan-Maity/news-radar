@@ -1,16 +1,27 @@
-import ReactDOM from 'react-dom/client';
+// Import Sentry instrumentation first so startup errors are captured
+import './instrument';
 import * as Sentry from '@sentry/react';
+import { createRoot } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@/core/api/queryClient';
-import { initSentry, syncSentryUser } from '@/core/monitoring/sentry';
+import { syncSentryUser } from '@/core/monitoring/sentry';
 import { useAuthStore } from '@/store';
 import App from './App';
 import './index.css';
 
-initSentry();
 syncSentryUser(useAuthStore.getState().user);
 
-ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
+const container = document.getElementById('root') as HTMLElement;
+
+const root = createRoot(container, {
+  onUncaughtError: Sentry.reactErrorHandler((error, errorInfo) => {
+    console.warn('Uncaught React error:', error, errorInfo.componentStack);
+  }),
+  onCaughtError: Sentry.reactErrorHandler(),
+  onRecoverableError: Sentry.reactErrorHandler(),
+});
+
+root.render(
   <Sentry.ErrorBoundary
     fallback={({ error, eventId, resetError }) => (
       <div className="min-h-screen w-full flex items-center justify-center bg-[#fffefa] dark:bg-[#141312] px-4 text-[#1f1f1f] dark:text-[#f4f1ea]">
