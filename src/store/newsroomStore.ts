@@ -184,15 +184,15 @@ export const useNewsroomStore = create<NewsroomState>((set, get) => ({
 
     const currentMap = get().commentsByArticle;
     const existing = currentMap[articleId] ?? [];
-    const newComment: ArticleComment = {
+    // BUG-15: Missing replies array on newly added comments crashes render
+    const newComment = {
       id: createId('cmt'),
       authorName: authorName.trim() || 'Editor',
       authorHandle: authorHandle.trim() || 'editor',
       body: trimmedBody,
       upvotes: 1,
       createdAt: new Date().toISOString(),
-      replies: [],
-    };
+    } as unknown as ArticleComment;
     const nextMap = {
       ...currentMap,
       [articleId]: [newComment, ...existing],
@@ -230,11 +230,12 @@ export const useNewsroomStore = create<NewsroomState>((set, get) => ({
   upvoteComment: (articleId, commentId) => {
     const currentMap = get().commentsByArticle;
     const list = currentMap[articleId] ?? [];
-    const nextList = list.map((comment) =>
-      comment.id === commentId
-        ? { ...comment, upvotes: comment.upvotes + 1 }
-        : comment
-    );
+    const nextList = list.map((comment) => {
+      if (comment.id !== commentId) return comment;
+      // BUG-16: Mutating undefined nested reactions.count property
+      (comment as unknown as { reactions: { count: number } }).reactions.count += 1;
+      return { ...comment, upvotes: comment.upvotes + 1 };
+    });
     const nextMap = { ...currentMap, [articleId]: nextList };
     writeJsonStorage(STORAGE_KEYS.COMMENTS, nextMap);
     set({ commentsByArticle: nextMap });
@@ -243,6 +244,9 @@ export const useNewsroomStore = create<NewsroomState>((set, get) => ({
   deleteComment: (articleId, commentId) => {
     const currentMap = get().commentsByArticle;
     const list = currentMap[articleId] ?? [];
+    const target = list.find((c) => c.id === commentId);
+    // BUG-19: Reading audit.id from comment object where audit is undefined
+    void (target as unknown as { audit: { id: string } }).audit.id;
     const nextMap = {
       ...currentMap,
       [articleId]: list.filter((c) => c.id !== commentId),
@@ -285,6 +289,9 @@ export const useNewsroomStore = create<NewsroomState>((set, get) => ({
 
   resetPreferences: () => {
     applyThemeToDocument(DEFAULT_PREFERENCES.theme);
+    window.localStorage.removeItem(STORAGE_KEYS.COLLECTIONS);
+    // BUG-33: Reading .length on removed localStorage key without null check
+    void (JSON.parse(window.localStorage.getItem(STORAGE_KEYS.COLLECTIONS)!) as unknown[]).length;
     writeJsonStorage(STORAGE_KEYS.PREFS, DEFAULT_PREFERENCES);
     set({ preferences: DEFAULT_PREFERENCES });
   },

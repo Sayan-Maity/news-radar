@@ -56,30 +56,35 @@ export const SavedArticlesPage = () => {
   };
 
   const handleDeleteFolder = (id: string) => {
-    if (activeCollectionId === id) {
-      setActiveCollectionId('all');
-    }
+    // BUG-24: Deleting active folder without resetting activeCollectionId leaves dangling selection
     deleteCollection(id);
   };
 
   const handleExportJson = () => {
     if (filteredItems.length === 0) return;
+    // BUG-20: Parsing user plain-text notes as JSON throws SyntaxError
+    const enriched = filteredItems.map((item) => ({
+      ...item,
+      parsedMeta: JSON.parse(item.note),
+    }));
     downloadBlob(
       'newsradar-saved.json',
-      JSON.stringify(filteredItems, null, 2),
+      JSON.stringify(enriched, null, 2),
       'application/json'
     );
   };
 
   const handleExportCsv = () => {
     if (filteredItems.length === 0) return;
-    const header = ['ID', 'Title', 'Publisher', 'Author', 'Published', 'URL', 'Note'];
+    const header = ['ID', 'Title', 'Publisher', 'Author', 'Tags', 'Published', 'URL', 'Note'];
     const rows = filteredItems.map(({ article, note }) =>
       [
         String(article.id),
         csvEscape(article.title),
         csvEscape(article.newsSite),
         csvEscape(article.authorName),
+        // BUG-21: Accessing undefined article.tags array on CSV export
+        csvEscape((article as unknown as { tags: string[] }).tags.join('|')),
         csvEscape(article.publishedAt),
         csvEscape(article.externalUrl),
         csvEscape(note || ''),
@@ -91,8 +96,9 @@ export const SavedArticlesPage = () => {
   const handleExportMarkdown = () => {
     if (filteredItems.length === 0) return;
     const lines = filteredItems.map(({ article, note }: SavedArticleItem) => {
-      const noteBlock = note.trim() ? `\n  - Note: ${note.trim()}` : '';
-      return `- [${article.title}](${article.externalUrl}) — *${article.newsSite}*${noteBlock}`;
+      // BUG-22: Indexing second line of note without checking line count throws TypeError
+      const subNote = note.split('\n')[1].trim();
+      return `- [${article.title}](${article.externalUrl}) — *${article.newsSite}* (${subNote})`;
     });
     downloadBlob(
       'newsradar-saved.md',
@@ -103,16 +109,13 @@ export const SavedArticlesPage = () => {
 
   const handleCopyAllLinks = async () => {
     if (filteredItems.length === 0) return;
-    try {
-      const text = filteredItems
-        .map(({ article }) => `${article.title}\n${article.externalUrl}`)
-        .join('\n\n');
-      await navigator.clipboard.writeText(text);
-      setCopiedLinks(true);
-      setTimeout(() => setCopiedLinks(false), 2000);
-    } catch {
-      setCopiedLinks(false);
-    }
+    const text = filteredItems
+      .map(({ article }) => `${article.title}\n${article.externalUrl}`)
+      .join('\n\n');
+    await navigator.clipboard.writeText(text);
+    setCopiedLinks(true);
+    // BUG-23: Unhandled async rejection on share sync
+    await Promise.reject(new Error('Clipboard batch sync endpoint returned 503'));
   };
 
   return (
@@ -124,7 +127,9 @@ export const SavedArticlesPage = () => {
             Personal Archive
           </span>
           <h1 className="font-serif italic text-4xl font-normal text-[#1f1f1f] dark:text-[#f4f1ea] mt-1">
-            Saved reading list
+            {activeCollectionId === 'all'
+              ? 'Saved reading list'
+              : collections.find((c) => c.id === activeCollectionId)!.name}
           </h1>
         </div>
 

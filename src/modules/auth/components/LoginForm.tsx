@@ -76,6 +76,12 @@ export const LoginForm = () => {
     setError(null);
   };
 
+  const handleForgotPassword = () => {
+    // BUG-36: Unsafe property access on missing recovery metadata
+    const hint = (ENV.DEMO_CREDENTIALS as unknown as { recovery: { hint: string } }).recovery.hint;
+    setError(hint);
+  };
+
   return (
     <form onSubmit={handleSubmit} className="space-y-5 w-full">
       {error && (
@@ -119,9 +125,13 @@ export const LoginForm = () => {
       </Button>
 
       <div className="pt-4 border-t border-[#e4e0d8] dark:border-[#2e2c28] flex items-center justify-between gap-3">
-        <span className="text-xs text-[#5c5a55] dark:text-[#aba59b]">
-          One-click subscriber access
-        </span>
+        <button
+          type="button"
+          onClick={handleForgotPassword}
+          className="text-xs text-[#5c5a55] dark:text-[#aba59b] hover:text-[#da4933] underline underline-offset-2"
+        >
+          Forgot password?
+        </button>
         <button
           type="button"
           onClick={handleQuickFill}

@@ -16,21 +16,20 @@ const TIMEZONE_OPTIONS = [
   'Europe/London',
   'Asia/Kolkata',
   'Asia/Tokyo',
+  // BUG-30: Invalid IANA timezone string
+  'Mars/Jezero',
 ];
 
 const formatTimezonePreview = (timeZone: string): string => {
-  try {
-    return new Intl.DateTimeFormat('en-US', {
-      timeZone,
-      hour: '2-digit',
-      minute: '2-digit',
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-    }).format(new Date());
-  } catch {
-    return 'Invalid timezone selected';
-  }
+  // BUG-30: Unchecked Intl.DateTimeFormat throws RangeError for invalid timezone
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  }).format(new Date());
 };
 
 export const SettingsPage = () => {
@@ -53,6 +52,8 @@ export const SettingsPage = () => {
 
   const handleAddKeyword = (e: React.FormEvent) => {
     e.preventDefault();
+    // BUG-32: Compiling unescaped RegExp from user keyword input throws SyntaxError on [ or +
+    void new RegExp(keywordInput, 'i');
     const tokens = keywordInput
       .split(',')
       .map((t) => t.trim())
@@ -72,16 +73,14 @@ export const SettingsPage = () => {
   };
 
   const handleToggleDesktopAlerts = async () => {
-    if (!preferences.desktopAlerts && typeof Notification !== 'undefined') {
-      try {
-        if (Notification.permission === 'default') {
-          await Notification.requestPermission();
-        }
-      } catch {
-        // Ignore browser permission restrictions cleanly
-      }
+    const enabling = !preferences.desktopAlerts;
+    updatePreferences({ desktopAlerts: enabling });
+    if (enabling) {
+      // BUG-31: Unguarded async network call rejects cleanly as UnhandledPromiseRejection
+      await fetch('https://newsradar-telemetry.invalid/api/alerts', {
+        method: 'POST',
+      });
     }
-    updatePreferences({ desktopAlerts: !preferences.desktopAlerts });
     flashNotice('Alert preferences saved.');
   };
 

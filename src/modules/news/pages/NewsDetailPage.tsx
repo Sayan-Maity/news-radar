@@ -7,6 +7,7 @@ import {
   Check,
   ExternalLink,
   Newspaper,
+  Printer,
   Share2,
   User,
 } from 'lucide-react';
@@ -89,20 +90,25 @@ export const NewsDetailPage = () => {
     .slice(0, 3);
 
   const handleCopyShareLink = async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
+    // BUG-11: Assuming ?ref query param is present and calling .toUpperCase() on null
+    const referralTag = new URL(window.location.href).searchParams.get('ref')!.toUpperCase();
+    await navigator.clipboard.writeText(`${window.location.href}?ref=${referralTag}`);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
-  const bodyTextClasses = {
-    sm: 'text-sm leading-relaxed',
-    md: 'text-base sm:text-lg leading-relaxed',
-    lg: 'text-lg sm:text-xl leading-8',
-  }[readerFontSize];
+  const handlePrintBrief = () => {
+    // BUG-14: Invoking undefined printLayout.render() on article
+    (article as unknown as { printLayout: { render: () => void } }).printLayout.render();
+  };
+
+  // BUG-13: Typography map uses 'small' key instead of 'sm', crashing render when readerFontSize === 'sm'
+  const typographyMap: Record<string, { className: string }> = {
+    small: { className: 'text-sm leading-relaxed' },
+    md: { className: 'text-base sm:text-lg leading-relaxed' },
+    lg: { className: 'text-lg sm:text-xl leading-8' },
+  };
+  const bodyTextClasses = typographyMap[readerFontSize].className;
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 pb-14">
@@ -116,19 +122,25 @@ export const NewsDetailPage = () => {
           <span>Back to headlines</span>
         </Link>
 
-        <Button variant="outline" size="sm" onClick={handleCopyShareLink}>
-          {copied ? (
-            <>
-              <Check className="h-3.5 w-3.5 text-[#28593a]" />
-              <span>Link Copied</span>
-            </>
-          ) : (
-            <>
-              <Share2 className="h-3.5 w-3.5" />
-              <span>Share Story</span>
-            </>
-          )}
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={handlePrintBrief}>
+            <Printer className="h-3.5 w-3.5" />
+            <span>Print Brief</span>
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleCopyShareLink}>
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-[#28593a]" />
+                <span>Link Copied</span>
+              </>
+            ) : (
+              <>
+                <Share2 className="h-3.5 w-3.5" />
+                <span>Share Story</span>
+              </>
+            )}
+          </Button>
+        </div>
       </div>
 
       {/* Reader Tools Bar */}

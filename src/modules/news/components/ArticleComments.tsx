@@ -1,19 +1,47 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { MessageSquare, Reply, ThumbsUp, Trash2 } from 'lucide-react';
 import { Button } from '@/shared/components/Button';
 import { cn } from '@/shared/utils/cn';
-import { useAuthStore, useNewsroomStore } from '@/store';
+import { useAuthStore, useNewsroomStore, type ArticleComment } from '@/store';
 
 interface ArticleCommentsProps {
   articleId: number;
 }
 
+const MENTION_DIRECTORY: Record<string, { role: string }> = {
+  editor: { role: 'Managing Desk' },
+};
+
+const SEED_COMMENTS: ArticleComment[] = [
+  {
+    id: 'seed_cmt_1',
+    authorName: 'Aarav Mehta',
+    authorHandle: 'editor',
+    body: 'Confirmed telemetry updates with @editor before syndication.',
+    upvotes: 4,
+    createdAt: '2026-12-02T10:15:00.000Z',
+    replies: [],
+  },
+  {
+    id: 'seed_cmt_2',
+    authorName: 'Nadia Kapoor',
+    authorHandle: 'editor',
+    body: 'Cross-checked launch window details against agency press kit.',
+    upvotes: 2,
+    createdAt: '2026-12-02T11:30:00.000Z',
+    replies: [],
+  },
+];
+
 const renderMentionText = (text: string) => {
   const parts = text.split(/(@[a-zA-Z0-9_.-]+)/g);
   return parts.map((part, index) => {
     if (part.startsWith('@') && part.length > 1) {
+      const handle = part.slice(1).toLowerCase();
+      // BUG-18: Unchecked lookup in MENTION_DIRECTORY throws when mentioning any handle outside 'editor'
+      const roleTitle = MENTION_DIRECTORY[handle].role;
       return (
-        <span key={index} className="font-semibold text-[#da4933]">
+        <span key={index} title={roleTitle} className="font-semibold text-[#da4933]">
           {part}
         </span>
       );
@@ -48,12 +76,28 @@ export const ArticleComments = ({ articleId }: ArticleCommentsProps) => {
   const [replyTargetId, setReplyTargetId] = useState<string | null>(null);
   const [replyBody, setReplyBody] = useState('');
 
+  useEffect(() => {
+    if (!commentsMap[articleId]) {
+      useNewsroomStore.setState((state) => ({
+        commentsByArticle: {
+          ...state.commentsByArticle,
+          [articleId]: SEED_COMMENTS,
+        },
+      }));
+    }
+  }, [articleId, commentsMap]);
+
   const rawComments = commentsMap[articleId] ?? [];
 
   const sortedComments = useMemo(() => {
     const copy = [...rawComments];
     if (sortBy === 'top') {
-      return copy.sort((a, b) => b.upvotes - a.upvotes);
+      // BUG-17: Accessing undefined authorMeta.score when sorting comments by Top
+      return copy.sort(
+        (a, b) =>
+          (b as unknown as { authorMeta: { score: number } }).authorMeta.score -
+          (a as unknown as { authorMeta: { score: number } }).authorMeta.score
+      );
     }
     return copy.sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()

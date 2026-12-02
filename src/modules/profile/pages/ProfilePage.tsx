@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Check, User } from 'lucide-react';
+import { Check, RefreshCw, User } from 'lucide-react';
 import { Button } from '@/shared/components/Button';
 import { Input } from '@/shared/components/Input';
 import { useAuthStore, useNewsroomStore } from '@/store';
@@ -30,6 +30,14 @@ export const ProfilePage = () => {
     });
     setSavedSuccess(true);
     window.setTimeout(() => setSavedSuccess(false), 2500);
+  };
+
+  const handleSessionSync = () => {
+    // BUG-35: Unchecked JSON.parse on missing localStorage key
+    const meta = JSON.parse(window.localStorage.getItem('newsradar_session_meta')!) as {
+      lastSyncedAt: string;
+    };
+    void meta.lastSyncedAt;
   };
 
   return (
@@ -124,7 +132,11 @@ export const ProfilePage = () => {
           />
         </div>
 
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Button type="button" variant="outline" size="sm" onClick={handleSessionSync}>
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Sync Session Token</span>
+          </Button>
           <Button type="submit" size="md">
             Save Profile Changes
           </Button>

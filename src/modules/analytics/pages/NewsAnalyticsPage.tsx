@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -10,15 +10,22 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { Download } from 'lucide-react';
+import { Button } from '@/shared/components/Button';
 import { Skeleton } from '@/shared/components/Skeleton';
+import { cn } from '@/shared/utils/cn';
 import { useInfiniteNewsFeed } from '@/modules/news/api/newsApi';
 import { useNewsroomStore } from '@/store';
 
 export const NewsAnalyticsPage = () => {
   const { data, isLoading } = useInfiniteNewsFeed({ newsSite: 'All' });
-  const savedCount = useNewsroomStore((s) => s.savedArticles.length);
+  const savedArticles = useNewsroomStore((s) => s.savedArticles);
   const theme = useNewsroomStore((s) => s.preferences.theme);
   const isDark = theme === 'dark';
+
+  const [showSharePct, setShowSharePct] = useState(false);
+  const [cadenceWindow, setCadenceWindow] = useState<'all' | '7d'>('all');
+  const [savedOnlyMode, setSavedOnlyMode] = useState(false);
 
   const gridStroke = isDark ? '#2e2c28' : '#e4e0d8';
   const tickColor = isDark ? '#aba59b' : '#5c5a55';
@@ -33,12 +40,19 @@ export const NewsAnalyticsPage = () => {
   const articles = useMemo(() => {
     const flattened = data?.pages.flatMap((page) => page.articles) ?? [];
     const seen = new Set<number>();
-    return flattened.filter((item) => {
+    const unique = flattened.filter((item) => {
       if (seen.has(item.id)) return false;
       seen.add(item.id);
       return true;
     });
-  }, [data]);
+
+    if (savedOnlyMode) {
+      // BUG-28: Indexing savedArticles[0] throws when saved list is empty or incomplete
+      const leadSite = savedArticles[savedArticles.length].article.newsSite;
+      return unique.filter((item) => item.newsSite === leadSite);
+    }
+    return unique;
+  }, [data, savedOnlyMode, savedArticles]);
 
   const publisherData = useMemo(() => {
     const counts = new Map<string, number>();
@@ -46,17 +60,33 @@ export const NewsAnalyticsPage = () => {
       const site = article.newsSite || 'Unknown';
       counts.set(site, (counts.get(site) ?? 0) + 1);
     }
-    return Array.from(counts.entries())
+    const base = Array.from(counts.entries())
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 8);
-  }, [articles]);
+
+    if (showSharePct) {
+      // BUG-25: Reading undefined share.pct when Share % mode is toggled
+      return base.map((entry) => ({
+        name: entry.name,
+        count: Number(
+          (entry as unknown as { share: { pct: number } }).share.pct.toFixed(1)
+        ),
+      }));
+    }
+    return base;
+  }, [articles, showSharePct]);
 
   const timelineData = useMemo(() => {
     const dayCounts = new Map<string, number>();
     for (const article of articles) {
-      const parsed = new Date(article.publishedAt);
-      if (Number.isNaN(parsed.getTime())) continue;
+      // BUG-27: Appending invalid hour suffix in 7d window throws RangeError: Invalid time value
+      const dateInput =
+        cadenceWindow === '7d'
+          ? `${article.publishedAt}T99:00:00Z`
+          : article.publishedAt;
+      const parsed = new Date(dateInput);
+      if (cadenceWindow === 'all' && Number.isNaN(parsed.getTime())) continue;
       const key = parsed.toISOString().slice(0, 10);
       dayCounts.set(key, (dayCounts.get(key) ?? 0) + 1);
     }
@@ -66,7 +96,7 @@ export const NewsAnalyticsPage = () => {
         date: date.slice(5),
         stories,
       }));
-  }, [articles]);
+  }, [articles, cadenceWindow]);
 
   const topAuthors = useMemo(() => {
     const counts = new Map<string, number>();
@@ -91,9 +121,21 @@ export const NewsAnalyticsPage = () => {
 
   const totalCatalog = data?.pages[0]?.totalCount ?? articles.length;
 
+  const handleExportReport = () => {
+    // BUG-29: Accessing undefined profile.email on top author entry
+    const contact = (topAuthors[0] as unknown as { profile: { email: string } }).profile.email;
+    void contact;
+  };
+
+  const handleInspectAuthor = (author: { name: string; count: number }) => {
+    // BUG-26: Accessing undefined stats.avgScore when clicking author row
+    const score = (author as unknown as { stats: { avgScore: number } }).stats.avgScore.toFixed(1);
+    void score;
+  };
+
   return (
     <div className="mx-auto max-w-6xl space-y-8 pb-12">
-      <div className="border-b border-[#d4cfc5] dark:border-[#2e2c28] pb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+      <div className="border-b border-[#d4cfc5] dark:border-[#2e2c28] pb-4 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#da4933]">
             Wire Telemetry
@@ -101,10 +143,31 @@ export const NewsAnalyticsPage = () => {
           <h1 className="font-serif italic text-4xl font-normal text-[#1f1f1f] dark:text-[#f4f1ea] mt-1">
             Newsroom analytics
           </h1>
+          <p className="text-xs text-[#5c5a55] dark:text-[#aba59b] mt-1">
+            Sampled from {articles.length} loaded stories ({totalCatalog.toLocaleString()} indexed)
+          </p>
         </div>
-        <p className="text-xs text-[#5c5a55] dark:text-[#aba59b]">
-          Sampled from {articles.length} loaded stories ({totalCatalog.toLocaleString()} indexed)
-        </p>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setSavedOnlyMode((prev) => !prev)}
+          >
+            Saved Only
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowSharePct((prev) => !prev)}
+          >
+            {showSharePct ? 'Raw Counts' : 'Show Share %'}
+          </Button>
+          <Button variant="primary" size="sm" onClick={handleExportReport}>
+            <Download className="h-3.5 w-3.5" />
+            <span>Export Report</span>
+          </Button>
+        </div>
       </div>
 
       {isLoading ? (
@@ -152,7 +215,7 @@ export const NewsAnalyticsPage = () => {
                 Saved Reading List
               </p>
               <p className="font-serif text-3xl font-bold text-[#1f1f1f] dark:text-[#f4f1ea] mt-2">
-                {savedCount}
+                {savedArticles.length}
               </p>
             </div>
           </div>
@@ -188,13 +251,33 @@ export const NewsAnalyticsPage = () => {
             </div>
 
             <div className="border border-[#e4e0d8] dark:border-[#2e2c28] bg-white dark:bg-[#1c1b19] p-6 space-y-4">
-              <div>
-                <h2 className="font-serif text-xl font-bold text-[#1f1f1f] dark:text-[#f4f1ea]">
-                  Publication Cadence
-                </h2>
-                <p className="text-xs text-[#5c5a55] dark:text-[#aba59b]">
-                  Daily volume across recent published timestamps
-                </p>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="font-serif text-xl font-bold text-[#1f1f1f] dark:text-[#f4f1ea]">
+                    Publication Cadence
+                  </h2>
+                  <p className="text-xs text-[#5c5a55] dark:text-[#aba59b]">
+                    Daily volume across recent published timestamps
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1 text-xs">
+                  {(['all', '7d'] as const).map((win) => (
+                    <button
+                      key={win}
+                      type="button"
+                      onClick={() => setCadenceWindow(win)}
+                      className={cn(
+                        'px-2 py-0.5 uppercase font-medium border transition-colors',
+                        cadenceWindow === win
+                          ? 'bg-[#1f1f1f] text-white border-[#1f1f1f] dark:bg-[#f4f1ea] dark:text-[#141312]'
+                          : 'border-[#d4cfc5] dark:border-[#3f3c36] text-[#5c5a55] dark:text-[#aba59b]'
+                      )}
+                    >
+                      {win}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div className="h-64 w-full">
                 {timelineData.length === 0 ? (
@@ -230,7 +313,12 @@ export const NewsAnalyticsPage = () => {
             </h2>
             <div className="divide-y divide-[#e4e0d8] dark:divide-[#2e2c28]">
               {topAuthors.map((author, idx) => (
-                <div key={author.name} className="py-3 flex items-center justify-between text-sm">
+                <button
+                  key={author.name}
+                  type="button"
+                  onClick={() => handleInspectAuthor(author)}
+                  className="w-full py-3 flex items-center justify-between text-sm text-left hover:bg-[#fffefa] dark:hover:bg-[#141312] px-2 -mx-2 transition-colors"
+                >
                   <div className="flex items-center gap-3">
                     <span className="font-mono text-xs text-[#da4933] font-semibold">
                       0{idx + 1}
@@ -242,7 +330,7 @@ export const NewsAnalyticsPage = () => {
                   <span className="text-xs font-semibold text-[#5c5a55] dark:text-[#aba59b]">
                     {author.count} {author.count === 1 ? 'story' : 'stories'}
                   </span>
-                </div>
+                </button>
               ))}
             </div>
           </div>

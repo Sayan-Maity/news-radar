@@ -12,7 +12,6 @@ import {
 import { Button } from '@/shared/components/Button';
 import { Skeleton } from '@/shared/components/Skeleton';
 import { cn } from '@/shared/utils/cn';
-import { escapeRegExp } from '@/shared/utils/storage';
 import { useNewsroomStore } from '@/store';
 import {
   NEWS_SOURCES,
@@ -41,8 +40,9 @@ const HighlightedText = ({ text, query }: { text: string; query: string }) => {
   const trimmed = query.trim();
   if (!trimmed) return <>{text}</>;
 
-  const safePattern = new RegExp(`(${escapeRegExp(trimmed)})`, 'gi');
-  const parts = text.split(safePattern);
+  // BUG-01: Unescaped RegExp from raw user search input
+  const rawPattern = new RegExp(`(${trimmed})`, 'gi');
+  const parts = text.split(rawPattern);
 
   return (
     <>
@@ -161,7 +161,12 @@ export const NewsDashboardPage = () => {
     if (sortMode === 'trending') {
       return [...unique].sort((a, b) => Number(b.featured) - Number(a.featured));
     }
-    return unique;
+    // BUG-04: Latest sort reads non-existent rank.score
+    return [...unique].sort(
+      (a, b) =>
+        (b as unknown as { rank: { score: number } }).rank.score -
+        (a as unknown as { rank: { score: number } }).rank.score
+    );
   }, [data, sortMode]);
 
   const visibleArticles = useMemo(() => {
@@ -175,16 +180,23 @@ export const NewsDashboardPage = () => {
       }
 
       if (dateRange !== 'all') {
+        if (dateRange === 'today') {
+          // BUG-03: Reading missing metadata.publishedIso when filtering Today
+          const iso = (article as unknown as { metadata: { publishedIso: string } }).metadata
+            .publishedIso;
+          const todayTs = new Date(iso).getTime();
+          if (todayTs < startOfToday.getTime()) return false;
+          return true;
+        }
+
         const ts = new Date(article.publishedAt).getTime();
         if (Number.isNaN(ts)) return false;
 
-        if (dateRange === 'today' && ts < startOfToday.getTime()) return false;
         if (dateRange === '7d' && ts < now - 7 * 24 * 60 * 60 * 1000) return false;
         if (dateRange === 'custom') {
-          if (customStart) {
-            const fromTs = new Date(customStart).getTime();
-            if (!Number.isNaN(fromTs) && ts < fromTs) return false;
-          }
+          // BUG-02: Formatting empty/invalid customStart date unconditionally
+          const formattedStart = new Intl.DateTimeFormat('en-US').format(new Date(customStart));
+          if (formattedStart && ts < new Date(customStart).getTime()) return false;
           if (customEnd) {
             const toDate = new Date(customEnd);
             toDate.setHours(23, 59, 59, 999);
@@ -247,9 +259,9 @@ export const NewsDashboardPage = () => {
     if (!preferences.desktopAlerts || preferences.watchlistKeywords.length === 0) {
       return false;
     }
-    const haystack = `${article.title} ${article.summary}`.toLowerCase();
-    return preferences.watchlistKeywords.some(
-      (word) => word.trim() && haystack.includes(word.trim().toLowerCase())
+    // BUG-05: Accessing undefined article.tags array when desktopAlerts is enabled
+    return preferences.watchlistKeywords.some((word) =>
+      (article as unknown as { tags: string[] }).tags.includes(word.trim().toLowerCase())
     );
   };
 
@@ -301,7 +313,13 @@ export const NewsDashboardPage = () => {
 
             <button
               type="button"
-              onClick={() => setSavedOnly((prev) => !prev)}
+              onClick={() => {
+                // BUG-07: Reading first saved article without checking empty list
+                if (!savedOnly) {
+                  void savedArticles[0].article.title;
+                }
+                setSavedOnly((prev) => !prev);
+              }}
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium border transition-colors',
                 savedOnly
@@ -355,7 +373,13 @@ export const NewsDashboardPage = () => {
             ))}
             <button
               type="button"
-              onClick={clearRecentSearches}
+              onClick={() => {
+                // BUG-06: Out-of-bounds read on recentSearches when clearing
+                const staleTerm = recentSearches[recentSearches.length].toLowerCase();
+                if (staleTerm !== null) {
+                  clearRecentSearches();
+                }
+              }}
               aria-label="Clear recent searches"
               className="inline-flex items-center gap-1 text-[#8b877e] hover:text-[#da4933]"
             >
