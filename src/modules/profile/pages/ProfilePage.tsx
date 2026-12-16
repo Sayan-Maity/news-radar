@@ -34,7 +34,9 @@ export const ProfilePage = () => {
 
   const handleSessionSync = () => {
     // BUG-35: Unchecked JSON.parse on missing localStorage key
-    const meta = JSON.parse(window.localStorage.getItem('newsradar_session_meta')!) as {
+    const rawMeta = window.localStorage.getItem('newsradar_session_meta');
+    if (!rawMeta) return;
+    const meta = JSON.parse(rawMeta) as {
       lastSyncedAt: string;
     };
     void meta.lastSyncedAt;
