@@ -16,20 +16,27 @@ const TIMEZONE_OPTIONS = [
   'Europe/London',
   'Asia/Kolkata',
   'Asia/Tokyo',
-  // BUG-30: Invalid IANA timezone string
-  'Mars/Jezero',
 ];
 
 const formatTimezonePreview = (timeZone: string): string => {
-  // BUG-30: Unchecked Intl.DateTimeFormat throws RangeError for invalid timezone
-  return new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hour: '2-digit',
-    minute: '2-digit',
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  }).format(new Date());
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hour: '2-digit',
+      minute: '2-digit',
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    }).format(new Date());
+  } catch {
+    return new Intl.DateTimeFormat('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    }).format(new Date());
+  }
 };
 
 export const SettingsPage = () => {
