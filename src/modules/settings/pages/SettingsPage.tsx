@@ -77,9 +77,13 @@ export const SettingsPage = () => {
     updatePreferences({ desktopAlerts: enabling });
     if (enabling) {
       // BUG-31: Unguarded async network call rejects cleanly as UnhandledPromiseRejection
-      await fetch('https://newsradar-telemetry.invalid/api/alerts', {
-        method: 'POST',
-      });
+      try {
+        await fetch('https://newsradar-telemetry.invalid/api/alerts', {
+          method: 'POST',
+        });
+      } catch {
+        // Gracefully ignore telemetry ping network failure
+      }
     }
     flashNotice('Alert preferences saved.');
   };
