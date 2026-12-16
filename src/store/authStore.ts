@@ -18,6 +18,12 @@ interface AuthState {
   logout: () => void;
 }
 
+const encodeUtf8Base64 = (str: string): string => {
+  const bytes = new TextEncoder().encode(str);
+  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
+  return btoa(binary);
+};
+
 const decodeUtf8Base64 = (base64: string): string => {
   const binary = atob(base64);
   const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
@@ -25,9 +31,8 @@ const decodeUtf8Base64 = (base64: string): string => {
 };
 
 const buildTokenFromUser = (user: UserProfile): string => {
-  // BUG-34: Raw btoa throws InvalidCharacterError on non-Latin1/Unicode chars in name or bio
-  const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-  const payload = btoa(
+  const header = encodeUtf8Base64(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const payload = encodeUtf8Base64(
     JSON.stringify({
       sub: user.id || 'usr_editor_01',
       email: user.email,
