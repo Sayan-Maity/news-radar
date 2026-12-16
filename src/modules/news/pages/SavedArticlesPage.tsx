@@ -114,8 +114,6 @@ export const SavedArticlesPage = () => {
       .join('\n\n');
     await navigator.clipboard.writeText(text);
     setCopiedLinks(true);
-    // BUG-23: Unhandled async rejection on share sync
-    await Promise.reject(new Error('Clipboard batch sync endpoint returned 503'));
   };
 
   return (
